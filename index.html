@@ -105,6 +105,9 @@
   .filter-row .count{font-size:0.82rem; color:var(--ink-soft); margin-left:auto; white-space:nowrap;}
   .filter-row button.reset{border:1px solid var(--line); background:var(--card); color:var(--ink-soft); border-radius:7px; padding:8px 12px; font-size:0.82rem; cursor:pointer; font-family:'Inter',sans-serif;}
   .filter-row button.reset:hover{color:var(--ink); border-color:var(--teal-2);}
+  .filter-row button.download{border:1px solid var(--teal-2); background:var(--teal-2); color:#fff; border-radius:7px; padding:8px 12px; font-size:0.82rem; cursor:pointer; font-family:'Inter',sans-serif; white-space:nowrap;}
+  .filter-row button.download:hover{filter:brightness(1.1);}
+  .filter-row button.download:disabled{opacity:.6; cursor:wait;}
 
   .table-scroll{overflow-x:auto; border:1px solid var(--line); border-radius:8px; max-height:520px; overflow-y:auto;}
   table.data{width:100%; border-collapse:collapse; font-size:0.85rem; min-width:820px;}
@@ -250,6 +253,7 @@
           <option value="no">Musi — No</option>
         </select>
         <button class="reset" id="resetAll">Reset</button>
+        <button class="download" id="downloadAll" title="Download the rows shown as an Excel file">Download Excel</button>
         <span class="count" id="countAll"></span>
       </div>
       <div class="table-scroll">
@@ -276,6 +280,7 @@
         <input type="search" id="searchNew" placeholder="Search name, code, email…">
         <select id="filterMajlisNew"><option value="">All Majalis</option></select>
         <button class="reset" id="resetNew">Reset</button>
+        <button class="download" id="downloadNew" title="Download the rows shown as an Excel file">Download Excel</button>
         <span class="count" id="countNew"></span>
       </div>
       <div class="table-scroll">
@@ -303,6 +308,7 @@
         <input type="search" id="searchTobe" placeholder="Search name, code, email…">
         <select id="filterMajlisTobe"><option value="">All Majalis</option></select>
         <button class="reset" id="resetTobe">Reset</button>
+        <button class="download" id="downloadTobe" title="Download the rows shown as an Excel file">Download Excel</button>
         <span class="count" id="countTobe"></span>
       </div>
       <div class="table-scroll">
@@ -373,7 +379,7 @@ function themeColors(){
 function makeTable({tableId, columns, searchId, countId, resetId, filters}){
   const table=$(tableId), tbody=table.querySelector('tbody'), ths=[...table.querySelectorAll('th')];
   const searchEl=$(searchId), countEl=$(countId);
-  let data=[], sortKey=null, sortDir=1;
+  let data=[], shown=[], sortKey=null, sortDir=1;
 
   function apply(){
     let rows=data;
@@ -388,6 +394,7 @@ function makeTable({tableId, columns, searchId, countId, resetId, filters}){
         return av<bv ? -sortDir : av>bv ? sortDir : 0;
       });
     }
+    shown=rows;
     tbody.innerHTML='';
     countEl.textContent='Showing '+rows.length+' of '+data.length;
     if(!rows.length){ tbody.innerHTML='<tr class="empty-row"><td colspan="'+columns.length+'">No members match these filters.</td></tr>'; return; }
@@ -413,7 +420,8 @@ function makeTable({tableId, columns, searchId, countId, resetId, filters}){
     sortKey=null; sortDir=1; ths.forEach(t=>{ t.classList.remove('sorted'); t.querySelector('.arrow').textContent='↕'; });
     apply();
   });
-  return { setData(d){ data=d; apply(); } };
+  const headers=ths.map(th=>th.firstChild.textContent.trim());
+  return { setData(d){ data=d; apply(); }, rows:()=>shown, headers:()=>headers, columns };
 }
 
 function fillMajlis(selectId, list){
@@ -437,6 +445,42 @@ const tNew = makeTable({tableId:'tableNew', searchId:'searchNew', countId:'count
 const tTobe = makeTable({tableId:'tableTobe', searchId:'searchTobe', countId:'countTobe', resetId:'resetTobe',
   columns:[{key:'code'},{key:'name'},{key:'majlis'},{key:'age'},{key:'birthday',render:dateCell},{key:'email'},{key:'mobile'}],
   filters:[{id:'filterMajlisTobe',test:(r,v)=>r.majlis===v}]});
+
+// ---------- Excel download (library is self-hosted, loaded only when needed) ----------
+let xlsxReady=null;
+function loadXlsx(){
+  if(!xlsxReady) xlsxReady=new Promise((ok,fail)=>{ const s=document.createElement('script'); s.src='vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=()=>{ xlsxReady=null; fail(new Error('could not load the Excel library')); }; document.head.appendChild(s); });
+  return xlsxReady;
+}
+function cellValue(r,key){
+  const v=r[key];
+  if(key==='musi') return v?'Yes':'No';
+  if(key==='birthday'){ if(!v) return ''; const [y,m,d]=v.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); }
+  return v===undefined||v===null ? '' : v;
+}
+function wireDownload(btnId, table, name){
+  const btn=$(btnId);
+  btn.addEventListener('click', async ()=>{
+    const rows=table.rows();
+    if(!rows.length){ showBanner('No rows to download with these filters.'); return; }
+    btn.disabled=true; const label=btn.textContent; btn.textContent='Preparing…';
+    try{
+      await loadXlsx();
+      const keys=table.columns.map(c=>c.key);
+      const aoa=[table.headers()].concat(rows.map(r=>keys.map(k=>cellValue(r,k))));
+      const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true, dateNF:'dd mmm yyyy'});
+      ws['!cols']=keys.map((k,i)=>({wch:Math.min(50,Math.max(String(aoa[0][i]).length, ...aoa.slice(1).map(r=>r[i] instanceof Date?11:String(r[i]).length))+2)}));
+      ws['!autofilter']={ref:ws['!ref']};
+      const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, name.slice(0,31));
+      const d=new Date(), stamp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      XLSX.writeFile(wb, 'Tajneed_'+name.replace(/\s+/g,'_')+'_'+stamp+'.xlsx');
+    }catch(e){ showBanner('Download failed ('+e.message+'). Please try again.'); }
+    finally{ btn.disabled=false; btn.textContent=label; }
+  });
+}
+wireDownload('downloadAll', tAll, 'All members');
+wireDownload('downloadNew', tNew, 'New Ansars');
+wireDownload('downloadTobe', tTobe, 'Ansars-to-be');
 
 // ---------- render everything ----------
 function render(raw){
