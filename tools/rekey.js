@@ -40,7 +40,8 @@ async function decrypt(env, pass) {
   const oldKey = process.env.TAJNEED_KEY;
   const newKey = process.env.TAJNEED_NEW_KEY;
   if (!oldKey || !newKey) { console.error('Set TAJNEED_KEY (current key) and TAJNEED_NEW_KEY (new key).'); process.exit(1); }
-  if (newKey.trim() !== newKey || newKey.length < 8) { console.error('New key must be at least 8 characters with no leading or trailing spaces.'); process.exit(1); }
+  if (newKey.trim() !== newKey) { console.error('New key must not start or end with a space.'); process.exit(1); }
+  if (newKey.length < 12) console.warn('Warning: short keys can be guessed offline against the public data file. 12+ characters is safer.');
   if (newKey === oldKey) { console.error('New key is the same as the current key.'); process.exit(1); }
   if (!fs.existsSync(OUT)) { console.error('No data/members.enc.json found.'); process.exit(1); }
 
