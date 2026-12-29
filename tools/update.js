@@ -6,12 +6,14 @@
 // in the Excel has no DOB/Musi yet (pass them with --extra).
 //
 // Usage (key comes from the environment, never the command line):
-//   TAJNEED_KEY=... node tools/update.js --excel "MembersGroupedByJamaat.xlsx" [--extra extra.json] [--tobe tobe.xlsx] [--dry-run]
+//   TAJNEED_KEY=... node tools/update.js --excel "MembersGroupedByJamaat.xlsx" [--extra extra.json] [--tobe tobe.xlsx] [--by "who asked"] [--note "why"] [--dry-run]
 //
 // extra.json: { "2603": { "birthday": "1983-02-10", "musi": false } }
 //   Also used to change an existing member's DOB or Musi.
 // tobe.xlsx / tobe.json: next year's Ansars-to-be (Code, Name, Majlis, Birthday, Email, Mobile).
 //   Without it the current list is kept.
+// --by / --note: who asked for the update and any remark, kept in the audit log.
+// Every run that writes the file appends one entry to its audit log (shown at the bottom of the dashboard).
 // --seed old.json: first run only, plain {members, ansarsToBe} to start from instead of the encrypted file.
 
 const fs = require('fs');
@@ -92,6 +94,29 @@ function readRows(file) {
   return rows;
 }
 const pick = (r, ...keys) => { for (const k of keys) for (const rk of Object.keys(r)) if (rk.trim().toLowerCase() === k) return r[rk]; return ''; };
+
+// ---------- audit ----------
+const AUDIT_FIELDS = [['name', 'Name'], ['majlis', 'Majlis'], ['birthday', 'Date of birth'], ['musi', 'Musi'],
+  ['email', 'Email'], ['phone', 'Phone'], ['mobile', 'Mobile'], ['address', 'Address']];
+const show = (f, v) => f === 'musi' ? (v ? 'Yes' : 'No') : f === 'birthday' ? toIso(v) : clean(v);
+
+// One row per new member, removed member or changed field, with the person's details as they stood.
+function diffPeople(before, after, words) {
+  const old = new Map(before.map(m => [String(m.code), m])), now = new Map(after.map(m => [String(m.code), m]));
+  const who = m => ({ code: m.code, name: m.name, majlis: m.majlis, email: clean(m.email), mobile: clean(m.mobile) || clean(m.phone) });
+  const rows = [];
+  for (const m of after) if (!old.has(String(m.code))) rows.push(Object.assign({ type: words.added }, who(m)));
+  for (const m of before) if (!now.has(String(m.code))) rows.push(Object.assign({ type: words.removed }, who(m)));
+  if (words.changed) for (const m of after) {
+    const o = old.get(String(m.code));
+    if (!o) continue;
+    for (const [f, label] of AUDIT_FIELDS) {
+      const from = show(f, o[f]), to = show(f, m[f]);
+      if (from !== to) rows.push(Object.assign({ type: f === 'majlis' ? 'Majlis changed' : words.changed }, who(m), { field: label, from, to }));
+    }
+  }
+  return rows;
+}
 
 // ---------- main ----------
 (async () => {
@@ -175,12 +200,29 @@ const pick = (r, ...keys) => { for (const k of keys) for (const rk of Object.key
   for (const m of removed) archive[m.code] = { code: m.code, name: m.name, birthday: toIso(m.birthday), musi: !!m.musi };
   for (const m of members) delete archive[m.code];
 
+  // Audit log: earlier entries are never edited, this run adds one.
+  const source = args.source || path.basename(args.excel);
+  const entry = {
+    at: NOW.toISOString(),
+    by: typeof args.by === 'string' ? args.by : '',
+    note: typeof args.note === 'string' ? args.note : '',
+    source,
+    previousSource: prev.source || '',
+    before: prevByCode.size,
+    after: members.length,
+    changes: diffPeople(prev.members || [], members, { added: 'New member', removed: 'Removed', changed: 'Details changed' })
+      .concat(diffPeople(prev.ansarsToBe || [], tobe, { added: 'Added to Ansars-to-be', removed: 'Off Ansars-to-be' })),
+  };
+  console.log('\nAudit entry: ' + entry.changes.length + ' change(s)');
+  entry.changes.forEach(c => console.log('  ' + c.type + ': ' + c.code + '  ' + c.name + (c.field ? '  ' + c.field + ': "' + c.from + '" -> "' + c.to + '"' : '')));
+
   const out = {
-    source: path.basename(args.excel),
+    source,
     updated: NOW.toISOString(),
     members,
     ansarsToBe: tobe,
     archive,
+    audit: (prev.audit || []).concat(entry),
   };
   console.log('\nMusi: ' + members.filter(m => m.musi).length + ' | Ansars-to-be: ' + tobe.length);
   if (args['dry-run']) { console.log('Dry run: nothing written.'); return; }

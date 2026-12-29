@@ -20,9 +20,13 @@ Static pages served by GitHub Pages at https://tmhtwe.github.io/tajneed/. This r
 3. If it exits with "NEED DOB AND MUSI", ask the user for each listed member's date of birth and whether they are Musi. Write them to a JSON file **outside the repo**:
    `{ "2603": { "birthday": "1983-02-10", "musi": false } }`
    The same file can change an existing member's DOB or Musi status.
-4. Run again without `--dry-run`, adding `--extra <that file>`.
+4. Run again without `--dry-run`, adding `--extra <that file>` if there is one. Always pass `--by "<who asked>"` and `--note "<why, and anything an auditor should know>"`, and `--source "<the file's original name>"` if the path has a different name.
 5. Once a year the user gives next year's Ansars-to-be list (Code, Name, Majlis, Birthday, Email, Mobile). Pass it with `--tobe <file>`. Without it the current list is kept.
 6. Commit only `data/members.enc.json` and push to `main`. Pages updates in a minute or two; the dashboard's Refresh button reloads it.
+
+## Audit log (required by the owner)
+
+Every data update must be audited. `tools/update.js` appends one entry per run to `audit` inside the encrypted file: when, who asked, file, note, member count before and after, and every new member, removed member and changed field with code, name, Majlis, email and mobile. The dashboard shows it in the last section, "Audit log". Never edit or remove earlier entries, and never change member data without going through the tool. After each update, tell the user what was recorded.
 
 DOB and Musi are kept inside the encrypted file, carried over by member code. Members who drop off the list keep their DOB/Musi in an archive inside the file, so they don't need to be re-entered if they come back.
 

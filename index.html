@@ -328,6 +328,45 @@
     </div>
   </section>
 
+  <section id="auditSection">
+    <div class="section-head">
+      <h2>Audit log</h2>
+      <div class="note">Every data update, newest first. Recorded from 30 December 2026.</div>
+    </div>
+    <div class="card" style="margin-bottom:16px; overflow-x:auto;">
+      <h3>Updates</h3>
+      <table class="majlis-table" id="auditRuns">
+        <thead><tr><th>Date</th><th>File</th><th>Requested by</th><th class="num">Before</th><th class="num">After</th><th class="num">New</th><th class="num">Removed</th><th class="num">Edits</th><th>Note</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="filter-row">
+      <input type="search" id="searchAudit" placeholder="Search name, code, email…">
+      <select id="filterTypeAudit"><option value="">All changes</option></select>
+      <select id="filterMajlisAudit"><option value="">All Majalis</option></select>
+      <button class="reset" id="resetAudit">Reset</button>
+      <button class="download" id="downloadAudit" title="Download the rows shown as an Excel file">Download Excel</button>
+      <span class="count" id="countAudit"></span>
+    </div>
+    <div class="table-scroll">
+      <table class="data" id="tableAudit">
+        <thead><tr>
+          <th data-key="at">Date<span class="arrow">↕</span></th>
+          <th data-key="type">Change<span class="arrow">↕</span></th>
+          <th data-key="code">Code<span class="arrow">↕</span></th>
+          <th data-key="name">Name<span class="arrow">↕</span></th>
+          <th data-key="majlis">Majlis<span class="arrow">↕</span></th>
+          <th data-key="field">Field<span class="arrow">↕</span></th>
+          <th data-key="from">Before<span class="arrow">↕</span></th>
+          <th data-key="to">After<span class="arrow">↕</span></th>
+          <th data-key="email">Email<span class="arrow">↕</span></th>
+          <th data-key="mobile">Mobile<span class="arrow">↕</span></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
   <footer>
     Saff-e-Awwal / Saff-e-Dom: <code>CASE WHEN (<span id="fyear">year</span> − YEAR(Birthday)) &gt; 55 THEN 'Saff-e-Awwal' ELSE 'Saff-e-Dom' END</code>.
     Members with no birthday on file use their listed age. Musi status, "Turning 40 Last Year" and the Ansars-to-be list come from the Tajneed workbook (Sheet1 and Sheet4).
@@ -376,7 +415,7 @@ function themeColors(){
 }
 
 // ---------- generic filterable / sortable table ----------
-function makeTable({tableId, columns, searchId, countId, resetId, filters}){
+function makeTable({tableId, columns, searchId, countId, resetId, filters, emptyText}){
   const table=$(tableId), tbody=table.querySelector('tbody'), ths=[...table.querySelectorAll('th')];
   const searchEl=$(searchId), countEl=$(countId);
   let data=[], shown=[], sortKey=null, sortDir=1;
@@ -397,7 +436,7 @@ function makeTable({tableId, columns, searchId, countId, resetId, filters}){
     shown=rows;
     tbody.innerHTML='';
     countEl.textContent='Showing '+rows.length+' of '+data.length;
-    if(!rows.length){ tbody.innerHTML='<tr class="empty-row"><td colspan="'+columns.length+'">No members match these filters.</td></tr>'; return; }
+    if(!rows.length){ tbody.innerHTML='<tr class="empty-row"><td colspan="'+columns.length+'">'+(data.length||!emptyText ? 'Nothing matches these filters.' : emptyText)+'</td></tr>'; return; }
     const frag=document.createDocumentFragment();
     rows.forEach(r=>{
       const tr=document.createElement('tr');
@@ -424,10 +463,11 @@ function makeTable({tableId, columns, searchId, countId, resetId, filters}){
   return { setData(d){ data=d; apply(); }, rows:()=>shown, headers:()=>headers, columns };
 }
 
-function fillMajlis(selectId, list){
+function fillMajlis(selectId, list){ fillSelect(selectId, 'All Majalis', list.map(m=>m.majlis)); }
+function fillSelect(selectId, allLabel, values){
   const sel=$(selectId), keep=sel.value;
-  sel.innerHTML='<option value="">All Majalis</option>';
-  [...new Set(list.map(m=>m.majlis))].sort().forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
+  sel.innerHTML='<option value="">'+allLabel+'</option>';
+  [...new Set(values)].sort().forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
   if([...sel.options].some(o=>o.value===keep)) sel.value=keep;
 }
 
@@ -446,6 +486,21 @@ const tTobe = makeTable({tableId:'tableTobe', searchId:'searchTobe', countId:'co
   columns:[{key:'code'},{key:'name'},{key:'majlis'},{key:'age'},{key:'birthday',render:dateCell},{key:'email'},{key:'mobile'}],
   filters:[{id:'filterMajlisTobe',test:(r,v)=>r.majlis===v}]});
 
+const textCell = k=>r=>'<td class="wrap-cell" style="min-width:140px">'+escapeHtml(r[k])+'</td>';
+const typeBadge = r=>'<td><span class="badge '+(/^(New|Added)/.test(r.type)?'yes':/^(Removed|Off)/.test(r.type)?'dom':'no')+'">'+escapeHtml(r.type)+'</span></td>';
+const tAudit = makeTable({tableId:'tableAudit', searchId:'searchAudit', countId:'countAudit', resetId:'resetAudit', emptyText:'No updates recorded yet.',
+  columns:[{key:'at',render:r=>'<td>'+escapeHtml(nz(r.at))+'</td>'},{key:'type',render:typeBadge},{key:'code'},{key:'name'},{key:'majlis'},{key:'field'},{key:'from',render:textCell('from')},{key:'to',render:textCell('to')},{key:'email'},{key:'mobile'}],
+  filters:[{id:'filterTypeAudit',test:(r,v)=>r.type===v},{id:'filterMajlisAudit',test:(r,v)=>r.majlis===v}]});
+
+function renderAudit(log){
+  const runs=[...log].reverse(), n=(e,re)=>e.changes.filter(c=>re.test(c.type)).length;
+  document.querySelector('#auditRuns tbody').innerHTML = runs.length ? runs.map(e=>'<tr><td style="white-space:nowrap">'+escapeHtml(nz(e.at))+'</td><td>'+escapeHtml(e.source)+'</td><td>'+escapeHtml(e.by)+'</td><td class="num">'+e.before+'</td><td class="num">'+e.after+'</td><td class="num">'+n(e,/^New member$/)+'</td><td class="num">'+n(e,/^Removed$/)+'</td><td class="num">'+n(e,/changed$/)+'</td><td>'+escapeHtml(e.note)+'</td></tr>').join('')
+    : '<tr><td colspan="9">No updates recorded yet.</td></tr>';
+  const rows=runs.flatMap(e=>e.changes.map(c=>Object.assign({field:'',from:'',to:''}, c, {at:e.at})));
+  fillSelect('filterTypeAudit','All changes',rows.map(r=>r.type)); fillMajlis('filterMajlisAudit', rows);
+  tAudit.setData(rows);
+}
+
 // ---------- Excel download (library is self-hosted, loaded only when needed) ----------
 let xlsxReady=null;
 function loadXlsx(){
@@ -455,6 +510,7 @@ function loadXlsx(){
 function cellValue(r,key){
   const v=r[key];
   if(key==='musi') return v?'Yes':'No';
+  if(key==='at') return nz(v);
   if(key==='birthday'){ if(!v) return ''; const [y,m,d]=v.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); }
   return v===undefined||v===null ? '' : v;
 }
@@ -481,6 +537,7 @@ function wireDownload(btnId, table, name){
 wireDownload('downloadAll', tAll, 'All members');
 wireDownload('downloadNew', tNew, 'New Ansars');
 wireDownload('downloadTobe', tTobe, 'Ansars-to-be');
+wireDownload('downloadAudit', tAudit, 'Audit log');
 
 // ---------- render everything ----------
 function render(raw){
@@ -527,6 +584,7 @@ function render(raw){
 
   fillMajlis('filterMajlisAll', members); fillMajlis('filterMajlisNew', newAnsars); fillMajlis('filterMajlisTobe', tobe);
   tAll.setData(members); tNew.setData(newAnsars); tTobe.setData(tobe);
+  renderAudit(raw.audit||[]);
 }
 
 // ---------- tabs ----------
