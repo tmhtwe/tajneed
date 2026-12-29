@@ -211,7 +211,7 @@ function diffPeople(before, after, words) {
     before: prevByCode.size,
     after: members.length,
     changes: diffPeople(prev.members || [], members, { added: 'New member', removed: 'Removed', changed: 'Details changed' })
-      .concat(diffPeople(prev.ansarsToBe || [], tobe, { added: 'Added to Ansars-to-be', removed: 'Off Ansars-to-be' })),
+      .concat(diffPeople(prev.ansarsToBe || [], tobe, { added: 'Added to Ansars-to-be', removed: 'Off Ansars-to-be', changed: 'Ansars-to-be details changed' })),
   };
   console.log('\nAudit entry: ' + entry.changes.length + ' change(s)');
   entry.changes.forEach(c => console.log('  ' + c.type + ': ' + c.code + '  ' + c.name + (c.field ? '  ' + c.field + ': "' + c.from + '" -> "' + c.to + '"' : '')));
