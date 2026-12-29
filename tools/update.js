@@ -12,7 +12,7 @@
 //   Also used to change an existing member's DOB or Musi.
 // tobe.xlsx / tobe.json: next year's Ansars-to-be (Code, Name, Majlis, Birthday, Email, Mobile).
 //   Without it the current list is kept.
-// --by / --note: who asked for the update and any remark, kept in the audit log.
+// --by / --note: who asked for the update and any remark, kept in the audit log. Without --by, the last entry's name is reused.
 // Every run that writes the file appends one entry to its audit log (shown at the bottom of the dashboard).
 // --seed old.json: first run only, plain {members, ansarsToBe} to start from instead of the encrypted file.
 
@@ -204,7 +204,7 @@ function diffPeople(before, after, words) {
   const source = args.source || path.basename(args.excel);
   const entry = {
     at: NOW.toISOString(),
-    by: typeof args.by === 'string' ? args.by : '',
+    by: typeof args.by === 'string' ? args.by : ((prev.audit || []).slice(-1)[0] || {}).by || '',
     note: typeof args.note === 'string' ? args.note : '',
     source,
     previousSource: prev.source || '',

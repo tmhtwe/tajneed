@@ -20,7 +20,7 @@ Static pages served by GitHub Pages at https://tmhtwe.github.io/tajneed/. This r
 3. If it exits with "NEED DOB AND MUSI", ask the user for each listed member's date of birth and whether they are Musi. Write them to a JSON file **outside the repo**:
    `{ "2603": { "birthday": "1983-02-10", "musi": false } }`
    The same file can change an existing member's DOB or Musi status.
-4. Run again without `--dry-run`, adding `--extra <that file>` if there is one. Always pass `--by "<who asked>"` and `--note "<why, and anything an auditor should know>"`, and `--source "<the file's original name>"` if the path has a different name.
+4. Run again without `--dry-run`, adding `--extra <that file>` if there is one. Leave out `--by` when the owner asks: the tool reuses the name in the last audit entry, which is the name the owner uses for Jamaat matters. Never use the GitHub or Claude account name there. Pass `--by "<name>"` only if someone else asked. Always pass `--note "<why, and anything an auditor should know>"`, and `--source "<the file's original name>"` if the path has a different name.
 5. Once a year the user gives next year's Ansars-to-be list (Code, Name, Majlis, Birthday, Email, Mobile). Pass it with `--tobe <file>`. Without it the current list is kept.
 6. Commit only `data/members.enc.json` and push to `main`. Pages updates in a minute or two; the dashboard's Refresh button reloads it.
 
